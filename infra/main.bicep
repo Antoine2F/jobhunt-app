@@ -1,8 +1,8 @@
 // Infrastructure Azure de l'appli de recherche d'emploi.
 //  - Static Web App (offre gratuite) : site web + API (fonctions gérées)
-//  - Azure SQL Database serverless avec l'offre gratuite (100 000 vCore-secondes
-//    et 32 Go par mois) ; mise en pause automatique quand le quota est atteint,
-//    donc jamais facturée.
+//  - Azure SQL Database Basic (5 DTU, 2 Go, ~5 €/mois) : toujours allumée,
+//    donc pas d'attente de réveil au lancement (l'offre serverless gratuite se
+//    mettait en pause après 1 h d'inactivité).
 
 @description('Région du site (Static Web Apps n\'existe que dans quelques régions).')
 param swaLocation string = 'westeurope'
@@ -62,17 +62,13 @@ resource db 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
   name: 'jobhunt'
   location: sqlLocation
   sku: {
-    name: 'GP_S_Gen5_2'
-    tier: 'GeneralPurpose'
-    family: 'Gen5'
-    capacity: 2
+    name: 'Basic'
+    tier: 'Basic'
+    capacity: 5
   }
   properties: {
-    useFreeLimit: true
-    freeLimitExhaustionBehavior: 'AutoPause'
-    autoPauseDelay: 60
-    minCapacity: json('0.5')
-    maxSizeBytes: 34359738368
+    useFreeLimit: false
+    maxSizeBytes: 2147483648
     requestedBackupStorageRedundancy: 'Local'
   }
 }

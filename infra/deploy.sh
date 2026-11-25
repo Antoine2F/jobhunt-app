@@ -7,7 +7,7 @@
 #   ALLOWED_USERS        identifiant(s) GitHub autorisé(s) à se connecter, ex. "Antoine2F"
 #   KNOWLEDGE_REPO       ex. "Antoine2F/jobhunt-knowledge"
 #   KNOWLEDGE_TOKEN      jeton GitHub à grain fin, lecture seule sur KNOWLEDGE_REPO
-#   BUDGET_EUR           alerte budget mensuelle (5 par défaut)
+#   BUDGET_EUR           alerte budget mensuelle (10 par défaut ; la base Basic coûte ~5 €/mois)
 #   ALERT_EMAIL          adresse qui reçoit l'alerte budget
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -53,10 +53,10 @@ az staticwebapp appsettings set -n "$SWA" -g "$RG" -o none --setting-names \
   "KNOWLEDGE_REPO=$KNOWLEDGE_REPO" \
   "KNOWLEDGE_TOKEN=$KNOWLEDGE_TOKEN"
 
-echo "== Alerte budget (${BUDGET_EUR:-5} €/mois)"
+echo "== Alerte budget (${BUDGET_EUR:-10} €/mois)"
 SUB=$(az account show --query id -o tsv)
 az consumption budget create-with-rg -g "$RG" --budget-name jobhunt-budget \
-  --amount "${BUDGET_EUR:-5}" --time-grain Monthly --category Cost \
+  --amount "${BUDGET_EUR:-10}" --time-grain Monthly --category Cost \
   --start-date "$(date +%Y-%m-01)" --end-date "$(date -d '+3 years' +%Y-%m-01 2>/dev/null || date -v+3y +%Y-%m-01)" \
   --notifications "{\"actual80\":{\"enabled\":true,\"operator\":\"GreaterThanOrEqualTo\",\"threshold\":80,\"contactEmails\":[\"$ALERT_EMAIL\"]}}" \
   -o none 2>/dev/null || echo "   (budget non créé automatiquement : crée-le dans Cost Management > Budgets, abonnement $SUB)"

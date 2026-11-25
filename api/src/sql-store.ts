@@ -45,8 +45,8 @@ export class SqlStore implements Store {
 
   constructor(private connectionString: string) {}
 
-  // La base serverless gratuite se met en pause : la première connexion
-  // peut échouer pendant la reprise (~1 min). On réessaie.
+  // Réessaie en cas d'erreur de connexion passagère (reconfiguration Azure,
+  // réseau) ; utile aussi si la base repasse un jour en serverless avec pause.
   private async connect(cs: string, attempt = 1): Promise<sql.ConnectionPool> {
     try {
       return await new sql.ConnectionPool(cs).connect();
