@@ -157,3 +157,36 @@ export function Fit({ score, reason }: { score?: number | null; reason?: string 
     </div>
   );
 }
+
+/** Lien vers une page Notion, modifiable sur place (collé depuis « Copier le lien » dans Notion). */
+export function NotionLink({ url, onSave, label = "Page Notion" }: { url?: string | null; onSave: (url: string | null) => Promise<void>; label?: string }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    return (
+      <form
+        className="row"
+        onSubmit={async (e) => {
+          const v = formData(e).notion_url;
+          await onSave(v);
+          setEditing(false);
+        }}
+      >
+        <input name="notion_url" type="url" defaultValue={url ?? ""} placeholder="https://www.notion.so/…" autoFocus style={{ flex: "1 1 260px" }} />
+        <button className="primary">Enregistrer</button>
+        <button type="button" onClick={() => setEditing(false)}>Annuler</button>
+      </form>
+    );
+  }
+  return (
+    <span className="row" style={{ gap: 6 }}>
+      {url && (
+        <a href={url} target="_blank" rel="noreferrer noopener">
+          {label} ↗
+        </a>
+      )}
+      <button type="button" className="link-btn" onClick={() => setEditing(true)}>
+        {url ? "modifier" : `+ ${label}`}
+      </button>
+    </span>
+  );
+}

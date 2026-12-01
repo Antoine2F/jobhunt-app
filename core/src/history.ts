@@ -43,6 +43,7 @@ export interface OfferForReview {
   received_at: string | null;
   cover_letter_url: string | null;
   cv_url: string | null;
+  notion_url: string | null;
 }
 
 export async function listOffersForReview(store: Store, status?: string | null): Promise<OfferForReview[]> {
@@ -69,6 +70,7 @@ export async function listOffersForReview(store: Store, status?: string | null):
       received_at: o.received_at ?? null,
       cover_letter_url: o.cover_letter_url ?? null,
       cv_url: o.cv_url ?? null,
+      notion_url: o.notion_url ?? null,
     }));
 }
 
@@ -83,6 +85,8 @@ export interface OfferReview {
   /** Liens Google Drive du dossier de candidature (skill dossier-candidature). */
   cover_letter_url?: string | null;
   cv_url?: string | null;
+  /** Page principale de l'offre dans Notion (skill maj). */
+  notion_url?: string | null;
   /** Seulement pour une offre encore « à valider » : la veille ne revient jamais sur une décision d'Antoine. */
   status?: "proposed" | "validated" | "rejected";
   decision_note?: string | null;
@@ -99,7 +103,7 @@ export async function reviewOffer(store: Store, id: string, review: OfferReview)
   if (review.score_reason !== undefined) patch.score_reason = review.score_reason;
   if (review.score_details !== undefined) patch.score_details = review.score_details;
   if (review.decision_note !== undefined) patch.decision_note = review.decision_note;
-  for (const k of ["location", "remote", "salary", "cover_letter_url", "cv_url"] as const) if (review[k] !== undefined) patch[k] = review[k];
+  for (const k of ["location", "remote", "salary", "cover_letter_url", "cv_url", "notion_url"] as const) if (review[k] !== undefined) patch[k] = review[k];
   if (review.status !== undefined && review.status !== offer.status) {
     if (!["proposed", "validated", "rejected"].includes(review.status)) {
       throw new ValidationError("status : proposed | validated | rejected");
@@ -197,6 +201,8 @@ export interface ImportMeeting {
   source?: string | null;
   /** Qui la personne m'a proposé de rencontrer, en bref. */
   suggested_contacts?: string | null;
+  /** Page de débrief dans Notion. */
+  notion_url?: string | null;
   /** Offre liée, retrouvée comme à l'import (URL, sinon entreprise + intitulé). */
   offer?: { company?: string | null; title: string; url?: string | null } | null;
 }

@@ -311,6 +311,20 @@ describe("router : choix de l'approche et fiches entreprise", () => {
     });
     expect(res.status).toBe(200);
     expect(await store.get("meetings", m.id)).toMatchObject({ source: "via Alex Démo", suggested_contacts: "Camille Exemple" });
+    await call("POST", "/ingest/import", {
+      people: [{ name: "Dominique Test", meetings: [{ status: "seen", planned_at: m.planned_at, notion_url: "https://www.notion.so/debrief-123" }] }],
+    });
+    expect((await store.get("meetings", m.id))!.notion_url).toBe("https://www.notion.so/debrief-123");
+    expect((await store.list("meetings")).length).toBe(meetings.length);
+  });
+
+  it("laisse le skill maj enregistrer la page Notion d'une offre", async () => {
+    const store = setup();
+    const call = (method: string, path: string, body: unknown = null) => handle(req(method, path, body, { user: null, headers }), store, env);
+    await call("PATCH", "/ingest/offers/o-1", { notion_url: "https://www.notion.so/offre-o1" });
+    expect((await store.get("offers", "o-1"))!.notion_url).toBe("https://www.notion.so/offre-o1");
+    const { offers } = (await call("GET", "/ingest/pipeline")).body as { offers: { id: string; notion_url: string | null }[] };
+    expect(offers.every((o) => "notion_url" in o)).toBe(true);
   });
 
   it("donne au skill maj les candidatures à suivre, et le laisse les faire avancer", async () => {

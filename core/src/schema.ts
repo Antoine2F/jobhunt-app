@@ -121,6 +121,7 @@ export const TABLES = {
     decision_note: { type: "text" },
     received_at: { type: "datetime" },
     cover_letter_url: { type: "string", max: 1000 }, // lettre de motivation (Google Drive)
+    notion_url: { type: "string", max: 1000 }, // page principale de l'offre dans Notion (skill maj)
     cv_url: { type: "string", max: 1000 }, // CV adapté (Google Drive)
   },
   processes: {
@@ -172,6 +173,8 @@ export const TABLES = {
     source_meeting_id: { type: "string", max: 36 },
     // Qui la personne m'a proposé de rencontrer (en bref).
     suggested_contacts: { type: "text" },
+    // Page de débrief dans Notion (skill debrief-reseau).
+    notion_url: { type: "string", max: 1000 },
   },
   introductions: {
     introducer_id: { type: "string", required: true, max: 36 },

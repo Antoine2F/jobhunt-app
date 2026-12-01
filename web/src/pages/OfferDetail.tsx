@@ -7,7 +7,7 @@ import { COMPANY_SECTORS } from "@jobhunt/core/schema";
 import { api, useApi } from "../api";
 import { companyFacts, fmtDate, fromLocalInput, MEETING_STATUS, SOURCE, toLocalInput } from "../labels";
 import { LeadSteps, Pipeline, stateLabel, type Move } from "../Pipeline";
-import { Fit, FitDetails, formData, Loading, useToast } from "../ui";
+import { Fit, FitDetails, formData, Loading, NotionLink, useToast } from "../ui";
 
 interface Detail {
   offer: Offer;
@@ -93,6 +93,14 @@ export function OfferDetailPage() {
             Voir l'annonce ↗
           </a>
         )}
+        <NotionLink
+          url={offer.notion_url}
+          onSave={async (notion_url) => {
+            await api(`/offers/${offer.id}`, { method: "PATCH", body: { notion_url } });
+            toast(notion_url ? "Lien Notion enregistré" : "Lien Notion retiré");
+            reload();
+          }}
+        />
       </div>
 
       {duplicates.length > 0 && (

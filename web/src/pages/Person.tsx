@@ -109,6 +109,11 @@ export function PersonPage() {
                 <b>{meetingTitle(m)}</b>
                 <span className="muted small">{fmtDate(m.planned_at, true)}</span>
                 {m.offer_id && <Link to={`/offres/${m.offer_id}`} className="small">offre liée</Link>}
+                {m.notion_url && (
+                  <a href={m.notion_url} target="_blank" rel="noreferrer noopener" className="small" onClick={(e) => e.stopPropagation()}>
+                    Débrief Notion ↗
+                  </a>
+                )}
               </summary>
               {parent && (
                 <p className="small muted" style={{ margin: "8px 0 0" }}>
@@ -220,6 +225,10 @@ function MeetingForm({
         <input name="source" placeholder="via Prénom Nom, AX Carrière, LinkedIn…" defaultValue={m?.source ?? ""} />
       </label>
       <Select name="source_meeting_id" label="Suite à la rencontre" options={parents} defaultValue={m?.source_meeting_id ?? ""} />
+      <label className="full">
+        Page de débrief Notion
+        <input name="notion_url" type="url" placeholder="https://www.notion.so/…" defaultValue={m?.notion_url ?? ""} />
+      </label>
       <label className="full">
         Propose de rencontrer
         <textarea name="suggested_contacts" defaultValue={m?.suggested_contacts ?? ""} />
