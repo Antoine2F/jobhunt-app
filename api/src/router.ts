@@ -165,6 +165,19 @@ export async function handle(req: ApiRequest, store: Store, env = process.env): 
       }
       // Suivi des candidatures par le skill « maj ».
       if (second === "pipeline" && m === "GET") return ok({ offers: await listPipeline(store) });
+      // Rencontres réseau existantes (avec le nom de la personne) : le skill « maj » regarde
+      // ce qui manque (source, contacts proposés) avant de compléter via /ingest/import.
+      if (second === "meetings" && m === "GET") {
+        const [meetings, people] = await Promise.all([store.list("meetings"), store.list("people")]);
+        const byId = new Map(people.map((p) => [p.id, p]));
+        return ok({
+          meetings: meetings.map((x) => ({
+            ...x,
+            person: byId.get(x.person_id)?.name ?? null,
+            company: byId.get(x.person_id)?.company_name ?? null,
+          })),
+        });
+      }
       if (second === "seen" && m === "POST") {
         const { ids, source } = (req.body ?? {}) as { ids?: unknown; source?: string };
         if (!Array.isArray(ids)) return err(400, "ids attendu");

@@ -166,6 +166,12 @@ export const TABLES = {
     offer_id: { type: "string", max: 36 },
     outcome: { type: "text" },
     next_actions: { type: "text" },
+    // D'où vient la rencontre : « via Sylvain Chambon », « AX Carrière », « LinkedIn »…
+    source: { type: "string", max: 300 },
+    // Rencontre dont celle-ci découle (sinon déduite : voir network.ts).
+    source_meeting_id: { type: "string", max: 36 },
+    // Qui la personne m'a proposé de rencontrer (en bref).
+    suggested_contacts: { type: "text" },
   },
   introductions: {
     introducer_id: { type: "string", required: true, max: 36 },

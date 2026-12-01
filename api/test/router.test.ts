@@ -300,6 +300,19 @@ describe("router : choix de l'approche et fiches entreprise", () => {
     expect((await call("GET", "/ingest/offers/inconnue")).status).toBe(404);
   });
 
+  it("donne au skill maj les rencontres réseau, et le laisse compléter source et contacts proposés", async () => {
+    const store = setup();
+    const call = (method: string, path: string, body: unknown = null) => handle(req(method, path, body, { user: null, headers }), store, env);
+    const { meetings } = (await call("GET", "/ingest/meetings")).body as { meetings: { id: string; person: string; planned_at: string }[] };
+    const m = meetings.find((x) => x.person === "Dominique Test")!;
+    expect(m).toBeTruthy();
+    const res = await call("POST", "/ingest/import", {
+      people: [{ name: "Dominique Test", meetings: [{ status: "seen", planned_at: m.planned_at, source: "via Alex Démo", suggested_contacts: "Camille Exemple" }] }],
+    });
+    expect(res.status).toBe(200);
+    expect(await store.get("meetings", m.id)).toMatchObject({ source: "via Alex Démo", suggested_contacts: "Camille Exemple" });
+  });
+
   it("donne au skill maj les candidatures à suivre, et le laisse les faire avancer", async () => {
     const store = setup();
     const call = (method: string, path: string, body: unknown = null) => handle(req(method, path, body, { user: null, headers }), store, env);

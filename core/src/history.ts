@@ -193,6 +193,10 @@ export interface ImportMeeting {
   topic?: string | null;
   outcome?: string | null;
   next_actions?: string | null;
+  /** D'où vient la rencontre : « via Sylvain Chambon », « AX Carrière », « LinkedIn »… */
+  source?: string | null;
+  /** Qui la personne m'a proposé de rencontrer, en bref. */
+  suggested_contacts?: string | null;
   /** Offre liée, retrouvée comme à l'import (URL, sinon entreprise + intitulé). */
   offer?: { company?: string | null; title: string; url?: string | null } | null;
 }

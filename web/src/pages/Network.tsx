@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Introduction, Meeting, Person } from "@jobhunt/core";
+import { byMeetingDateDesc, isOverduePlanned, meetingMatches } from "@jobhunt/core/network";
 import { api, useApi } from "../api";
 import { fmtDate, INTRO_STATUS, MEETING_STATUS, STRENGTH } from "../labels";
 import { formData, Loading, Select, useToast } from "../ui";
@@ -15,14 +16,6 @@ export function NetworkPage() {
   const intros = useApi<Introduction[]>("/introductions");
   if (!people.data || !meetings.data || !intros.data) return <Loading error={people.error} loading />;
 
-  const byId = new Map(people.data.map((p) => [p.id, p]));
-  const todo = meetings.data
-    .filter((m) => m.status === "to_see" || m.status === "planned")
-    .sort((a, b) => (a.planned_at ?? "9999").localeCompare(b.planned_at ?? "9999"));
-  const recent = meetings.data
-    .filter((m) => m.status === "seen")
-    .sort((a, b) => (b.planned_at ?? b.updated_at).localeCompare(a.planned_at ?? a.updated_at))
-    .slice(0, 10);
   const filtered = people.data
     .filter((p) => `${p.name} ${p.company_name ?? ""} ${p.role ?? ""} ${p.tags ?? ""}`.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -32,7 +25,7 @@ export function NetworkPage() {
       <h1>Réseau</h1>
       <div className="tabs">
         <button className={tab === "todo" ? "active" : ""} onClick={() => setTab("todo")}>
-          Rencontres ({todo.length})
+          Rencontres ({meetings.data.length})
         </button>
         <button className={tab === "people" ? "active" : ""} onClick={() => setTab("people")}>
           Personnes ({people.data.length})
@@ -42,23 +35,7 @@ export function NetworkPage() {
         </button>
       </div>
 
-      {tab === "todo" && (
-        <>
-          <h2>À voir / planifiées</h2>
-          {todo.length === 0 && <p className="empty">Personne à voir. Ajoute des rencontres depuis une fiche personne ou une offre.</p>}
-          <div className="stack">
-            {todo.map((m) => (
-              <MeetingRow key={m.id} m={m} person={byId.get(m.person_id)} />
-            ))}
-          </div>
-          <h2>Vues récemment</h2>
-          <div className="stack">
-            {recent.map((m) => (
-              <MeetingRow key={m.id} m={m} person={byId.get(m.person_id)} />
-            ))}
-          </div>
-        </>
-      )}
+      {tab === "todo" && <Meetings meetings={meetings.data} people={people.data} onChange={meetings.reload} />}
 
       {tab === "people" && (
         <>
@@ -83,22 +60,135 @@ export function NetworkPage() {
   );
 }
 
-function MeetingRow({ m, person }: { m: Meeting; person?: Person }) {
+/** Jour local AAAA-MM-JJ d'une date ISO, pour le filtre « du / au ». */
+function localDay(iso: string) {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Toutes les rencontres, la plus récente d'abord, avec une ligne « Aujourd'hui » entre les futures et les passées. */
+function Meetings({ meetings, people, onChange }: { meetings: Meeting[]; people: Person[]; onChange: () => void }) {
+  const [query, setQuery] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const toast = useToast();
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const now = new Date();
+  const dated = Boolean(from || to);
+
+  const list = meetings
+    .filter((m) => meetingMatches(m, byId.get(m.person_id), query))
+    .filter((m) => {
+      if (!dated) return true;
+      if (!m.planned_at) return false;
+      const day = localDay(m.planned_at);
+      return (!from || day >= from) && (!to || day <= to);
+    })
+    .sort(byMeetingDateDesc);
+  const undated = list.filter((m) => !m.planned_at);
+  const future = list.filter((m) => m.planned_at && Date.parse(m.planned_at) >= now.getTime());
+  const past = list.filter((m) => m.planned_at && Date.parse(m.planned_at) < now.getTime());
+  const overdue = past.filter((m) => isOverduePlanned(m, now)).length;
+
+  async function markSeen(m: Meeting) {
+    await api(`/meetings/${m.id}`, { method: "PATCH", body: { status: "seen" } });
+    toast(`Rencontre avec ${byId.get(m.person_id)?.name ?? "?"} passée en vue`);
+    onChange();
+  }
+  const row = (m: Meeting) => <MeetingRow key={m.id} m={m} person={byId.get(m.person_id)} now={now} onSeen={() => markSeen(m)} />;
+
   return (
-    <Link to={`/reseau/${m.person_id}`} className="card">
+    <>
+      <div className="filters">
+        <input type="search" placeholder="Nom, sujet, source, ce qui en est sorti…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <label className="small">
+          Du
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="small">
+          Au
+          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+        {(query || dated) && (
+          <button type="button" onClick={() => { setQuery(""); setFrom(""); setTo(""); }}>
+            Effacer
+          </button>
+        )}
+      </div>
+      {overdue > 0 && (
+        <p className="small warn-text">
+          {overdue} rencontre{overdue > 1 ? "s" : ""} planifiée{overdue > 1 ? "s" : ""} dans le passé : passe-les en vue si elles ont eu lieu.
+        </p>
+      )}
+      {list.length === 0 && <p className="empty">Aucune rencontre ne correspond.</p>}
+
+      {undated.length > 0 && (
+        <>
+          <h2>À voir, sans date</h2>
+          <div className="stack">{undated.map(row)}</div>
+        </>
+      )}
+      {future.length > 0 && (
+        <>
+          <h2>À venir</h2>
+          <div className="stack">{future.map(row)}</div>
+        </>
+      )}
+      {list.length > 0 && (
+        <div className="today-line" role="separator">
+          <span>Aujourd'hui · {fmtDate(now.toISOString())}</span>
+        </div>
+      )}
+      {past.length > 0 && <div className="stack">{past.map(row)}</div>}
+    </>
+  );
+}
+
+/** « Sujet · via X » : le sujet, avec la source de la rencontre quand on la connaît. */
+export function meetingTitle(m: Meeting) {
+  return [m.topic || "Échange", m.source].filter(Boolean).join(" · ");
+}
+
+function MeetingRow({ m, person, now, onSeen }: { m: Meeting; person?: Person; now: Date; onSeen: () => void }) {
+  const navigate = useNavigate();
+  const overdue = isOverduePlanned(m, now);
+  const isPast = !!m.planned_at && Date.parse(m.planned_at) < now.getTime();
+  return (
+    <div
+      className={`card clickable${isPast ? " past" : ""}${m.status === "cancelled" ? " cancelled" : ""}`}
+      role="link"
+      tabIndex={0}
+      onClick={() => navigate(`/reseau/${m.person_id}#${m.id}`)}
+      onKeyDown={(e) => e.key === "Enter" && navigate(`/reseau/${m.person_id}#${m.id}`)}
+    >
       <div className="spread">
         <div>
           <b>{person?.name ?? "?"}</b>
           <span className="muted small"> {person?.company_name && `· ${person.company_name}`}</span>
-          <div className="small">{m.topic}</div>
+          <div className="small">{meetingTitle(m)}</div>
+          {m.suggested_contacts && <div className="small muted">Propose : {m.suggested_contacts}</div>}
           {m.status === "seen" && m.outcome && <div className="small muted">{m.outcome}</div>}
         </div>
-        <div style={{ textAlign: "right" }}>
-          <span className="chip">{MEETING_STATUS[m.status]}</span>
+        <div style={{ textAlign: "right", flexShrink: 0 }}>
+          <span className={`chip${overdue ? " warn" : ""}`}>{MEETING_STATUS[m.status]}</span>
           {m.planned_at && <div className="small muted">{fmtDate(m.planned_at, true)}</div>}
+          {overdue && (
+            <button
+              type="button"
+              className="small"
+              style={{ marginTop: 6 }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSeen();
+              }}
+            >
+              Passer en vue
+            </button>
+          )}
         </div>
       </div>
-    </Link>
+    </div>
   );
 }
 
