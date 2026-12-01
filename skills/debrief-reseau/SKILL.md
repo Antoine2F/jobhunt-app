@@ -1,6 +1,6 @@
 ---
 name: debrief-reseau
-description: Débrief d'une rencontre réseau, juste après l'échange. Met au propre ce que je donne (transcription, dictée, notes ou photo de notes), l'analyse (parcours, infos utiles, contacts proposés, pistes, prochaines actions, e-mail de remerciement), écrit la page Notion sous « Recherche Boulot / Réseau » puis met à jour mon appli de recherche d'emploi (rencontre vue, source, contacts proposés, lien vers la page Notion, rencontres à prévoir avec eux). Me montre tout avant d'écrire. À utiliser quand je dis « débrief de ma rencontre avec X », « j'ai vu X », « voici la transcription de mon échange avec X », « /debrief-reseau ».
+description: Débrief d'une rencontre réseau, juste après l'échange. Met au propre ce que je donne (transcription, dictée, notes ou photo de notes), l'analyse (parcours, infos utiles, contacts proposés, pistes, prochaines actions, e-mail de remerciement), écrit la page Notion sous « Recherche Boulot / Réseau » puis met à jour mon appli de recherche d'emploi (rencontre vue, source, contacts proposés, lien vers la page Notion). Me montre tout avant d'écrire. À utiliser quand je dis « débrief de ma rencontre avec X », « j'ai vu X », « voici la transcription de mon échange avec X », « /debrief-reseau ».
 ---
 
 # Débrief d'une rencontre réseau → Notion + appli
@@ -54,7 +54,7 @@ Ce que je donne, sous n'importe quelle forme : transcription (Teams, Meet, dicta
 
 4. **Montre-moi tout avant d'écrire**, en une fois :
    - la page Notion telle qu'elle sera écrite (titre + contenu) ;
-   - les changements dans l'appli, en tableau : personne, rencontre (date, statut, sujet, source), contacts proposés, et pour chaque contact proposé : **l'ajouter dans l'appli** (rencontre « À voir ») oui / non ; je réponds par oui à tous par défaut, sauf les organismes et événements, qui ne sont pas des personnes ;
+   - les changements dans l'appli, en tableau : personne, rencontre (date, statut, sujet, source), contacts proposés (notés dans la rencontre seulement : aucun contact proposé n'est ajouté comme personne ni comme rencontre « À voir », c'est moi qui décide qui je vois) ;
    - mes questions, s'il en reste : source du contact, date, orthographe d'un nom.
    Attends mon accord. J'ai le droit de corriger, retirer ou compléter.
 
@@ -85,22 +85,17 @@ Ce que je donne, sous n'importe quelle forme : transcription (Teams, Meet, dicta
            "suggested_contacts": "Guillaume Coffin (X95, Agvise) en premier, de sa part ; Jean-David Niclet (X97, VC)",
            "notion_url": "https://app.notion.com/p/423f04b2a1238165aaccee87bc1a2992"
          }]
-       },
-       {
-         "name": "Guillaume Coffin", "company": "Agvise",
-         "notes": "X95, ancien de Schlumberger. Me recommander de Sylvain Chambon.",
-         "meetings": [{ "status": "to_see", "topic": "Proposé par Sylvain Chambon", "source": "via Sylvain Chambon" }]
        }
      ]
    }
    ```
    - **La rencontre** : `status: "seen"`. Si elle existe déjà (étape 2), renvoie sa `planned_at` exacte pour qu'elle soit mise à jour et non dupliquée ; sinon, mets la date et l'heure de l'échange (midi si l'heure est inconnue). `outcome` et `next_actions` : deux lignes au plus chacun ; `suggested_contacts` : la ligne de la rubrique « Contacts proposés », en bref ; `notion_url` : l'URL de la page de l'étape 5, **toujours**, pour que la fiche réseau de l'appli affiche le lien « Débrief Notion ».
    - **La source** s'écrit toujours `via Prénom Nom`, avec le nom complet tel qu'il est dans l'appli, ou le nom de l'organisme ou de l'événement (« AX Carrière », « VivaTech »). C'est ce qui relie les rencontres entre elles dans le diagramme des rencontres suivantes de l'appli.
-   - **Les contacts proposés que j'ai validés** : une personne chacun, avec une rencontre `to_see`, sans date, `topic` « Proposé par Prénom Nom » et `source` « via Prénom Nom ». Mets l'entreprise si elle est connue ; le contexte utile (promo, recommandation) va dans `notes`. Une personne déjà dans l'appli est reprise, pas dupliquée.
+   - **Les contacts proposés** restent dans `suggested_contacts` et dans la page Notion. Ne crée **ni personne ni rencontre `to_see`** pour eux : c'est moi qui décide qui je vois. Seule exception : je te demande explicitement d'ajouter tel contact ; alors une personne avec une rencontre `to_see`, sans date, `topic` « Proposé par Prénom Nom » et `source` « via Prénom Nom ».
    - **Offre liée** : seulement si elle est dans l'appli (étape 2), avec `"offer": {"company": "…", "title": "…"}` tel qu'il y apparaît. Sinon, ne mets rien et cite le poste dans `outcome`.
    - N'envoie jamais `null` pour une information inconnue : omets le champ.
 
-7. **Résume** en quelques lignes : le lien de la page Notion (aussi visible dans l'appli), la fiche de la personne dans l'appli (`$APP_URL/reseau/<id>`, l'`id` se retrouve avec `/api/ingest/meetings`), les contacts ajoutés « À voir », et les deux ou trois actions les plus urgentes. Propose de créer **le brouillon** de l'e-mail de remerciement dans Gmail si le connecteur est actif (brouillon seulement, jamais d'envoi, et seulement si je dis oui).
+7. **Résume** en quelques lignes : le lien de la page Notion (aussi visible dans l'appli), la fiche de la personne dans l'appli (`$APP_URL/reseau/<id>`, l'`id` se retrouve avec `/api/ingest/meetings`), et les deux ou trois actions les plus urgentes. Propose de créer **le brouillon** de l'e-mail de remerciement dans Gmail si le connecteur est actif (brouillon seulement, jamais d'envoi, et seulement si je dis oui).
 
 ## Règles
 
