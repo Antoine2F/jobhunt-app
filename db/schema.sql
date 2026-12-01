@@ -121,6 +121,9 @@ IF COL_LENGTH(N'dbo.[meetings]', N'topic') IS NULL ALTER TABLE dbo.[meetings] AD
 IF COL_LENGTH(N'dbo.[meetings]', N'offer_id') IS NULL ALTER TABLE dbo.[meetings] ADD [offer_id] NVARCHAR(36) NULL;
 IF COL_LENGTH(N'dbo.[meetings]', N'outcome') IS NULL ALTER TABLE dbo.[meetings] ADD [outcome] NVARCHAR(MAX) NULL;
 IF COL_LENGTH(N'dbo.[meetings]', N'next_actions') IS NULL ALTER TABLE dbo.[meetings] ADD [next_actions] NVARCHAR(MAX) NULL;
+IF COL_LENGTH(N'dbo.[meetings]', N'source') IS NULL ALTER TABLE dbo.[meetings] ADD [source] NVARCHAR(300) NULL;
+IF COL_LENGTH(N'dbo.[meetings]', N'source_meeting_id') IS NULL ALTER TABLE dbo.[meetings] ADD [source_meeting_id] NVARCHAR(36) NULL;
+IF COL_LENGTH(N'dbo.[meetings]', N'suggested_contacts') IS NULL ALTER TABLE dbo.[meetings] ADD [suggested_contacts] NVARCHAR(MAX) NULL;
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_meetings_person_id') CREATE INDEX ix_meetings_person_id ON dbo.[meetings] ([person_id]);
 GO
 
@@ -140,6 +143,16 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_introductions_introdu
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_introductions_introduced_id') CREATE INDEX ix_introductions_introduced_id ON dbo.[introductions] ([introduced_id]);
 GO
 
+IF OBJECT_ID(N'dbo.[duplicate_dismissals]', N'U') IS NULL
+CREATE TABLE dbo.[duplicate_dismissals] (
+  id NVARCHAR(36) NOT NULL PRIMARY KEY,
+  created_at DATETIMEOFFSET NOT NULL,
+  updated_at DATETIMEOFFSET NOT NULL
+);
+IF COL_LENGTH(N'dbo.[duplicate_dismissals]', N'offer_a') IS NULL ALTER TABLE dbo.[duplicate_dismissals] ADD [offer_a] NVARCHAR(36) NULL;
+IF COL_LENGTH(N'dbo.[duplicate_dismissals]', N'offer_b') IS NULL ALTER TABLE dbo.[duplicate_dismissals] ADD [offer_b] NVARCHAR(36) NULL;
+GO
+
 IF OBJECT_ID(N'dbo.[ingested_messages]', N'U') IS NULL
 CREATE TABLE dbo.[ingested_messages] (
   id NVARCHAR(36) NOT NULL PRIMARY KEY,
@@ -153,5 +166,306 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ingested_messages_mes
 GO
 
 UPDATE dbo.[offers] SET status = N'validated', updated_at = SYSDATETIMEOFFSET() WHERE status = N'interesting';
+GO
+
+DELETE FROM dbo.[introductions]
+  WHERE introducer_id IN (SELECT id FROM dbo.[people] WHERE (name COLLATE Latin1_General_CI_AI LIKE N'%chabert%' OR name COLLATE Latin1_General_CI_AI LIKE N'%LHH%' OR company_name COLLATE Latin1_General_CI_AI LIKE N'%LHH%' OR tags COLLATE Latin1_General_CI_AI LIKE N'%LHH%'))
+     OR introduced_id IN (SELECT id FROM dbo.[people] WHERE (name COLLATE Latin1_General_CI_AI LIKE N'%chabert%' OR name COLLATE Latin1_General_CI_AI LIKE N'%LHH%' OR company_name COLLATE Latin1_General_CI_AI LIKE N'%LHH%' OR tags COLLATE Latin1_General_CI_AI LIKE N'%LHH%'));
+DELETE FROM dbo.[meetings]
+  WHERE person_id IN (SELECT id FROM dbo.[people] WHERE (name COLLATE Latin1_General_CI_AI LIKE N'%chabert%' OR name COLLATE Latin1_General_CI_AI LIKE N'%LHH%' OR company_name COLLATE Latin1_General_CI_AI LIKE N'%LHH%' OR tags COLLATE Latin1_General_CI_AI LIKE N'%LHH%'))
+     OR topic COLLATE Latin1_General_CI_AI LIKE N'%chabert%' OR topic COLLATE Latin1_General_CI_AI LIKE N'%LHH%';
+DELETE FROM dbo.[people] WHERE (name COLLATE Latin1_General_CI_AI LIKE N'%chabert%' OR name COLLATE Latin1_General_CI_AI LIKE N'%LHH%' OR company_name COLLATE Latin1_General_CI_AI LIKE N'%LHH%' OR tags COLLATE Latin1_General_CI_AI LIKE N'%LHH%');
+GO
+
+DECLARE @dst NVARCHAR(36) = (SELECT TOP 1 id FROM dbo.[people] WHERE name COLLATE Latin1_General_CI_AI LIKE N'%Guillaume de Crevoisier%' ORDER BY created_at);
+DECLARE @src NVARCHAR(36);
+WHILE 1 = 1
+BEGIN
+  SET @src = (SELECT TOP 1 id FROM dbo.[people]
+    WHERE id <> ISNULL(@dst, N'')
+      AND (RTRIM(name) COLLATE Latin1_General_CI_AI = N'Guillaume de Crev' OR RTRIM(name) COLLATE Latin1_General_CI_AI LIKE N'Guillaume de Crev[ .(,]%' OR name COLLATE Latin1_General_CI_AI LIKE N'%Guillaume de Crevoisier%')
+    ORDER BY created_at);
+  IF @src IS NULL BREAK;
+  IF @dst IS NULL
+  BEGIN
+    UPDATE dbo.[people] SET name = N'Guillaume de Crevoisier', updated_at = SYSDATETIMEOFFSET() WHERE id = @src;
+    SET @dst = @src;
+    CONTINUE;
+  END
+  UPDATE d SET
+    company_id = COALESCE(d.company_id, s.company_id),
+    company_name = COALESCE(d.company_name, s.company_name),
+    role = COALESCE(d.role, s.role),
+    past_companies = COALESCE(d.past_companies, s.past_companies),
+    linkedin_url = COALESCE(d.linkedin_url, s.linkedin_url),
+    email = COALESCE(d.email, s.email),
+    phone = COALESCE(d.phone, s.phone),
+    strength = CASE WHEN ISNULL(s.strength, 0) > ISNULL(d.strength, 0) THEN s.strength ELSE d.strength END,
+    tags = COALESCE(d.tags, s.tags),
+    notes = CASE WHEN s.notes IS NULL THEN d.notes WHEN d.notes IS NULL THEN s.notes ELSE d.notes + NCHAR(10) + s.notes END,
+    updated_at = SYSDATETIMEOFFSET()
+  FROM dbo.[people] d JOIN dbo.[people] s ON s.id = @src
+  WHERE d.id = @dst;
+  UPDATE dbo.[meetings] SET person_id = @dst, updated_at = SYSDATETIMEOFFSET() WHERE person_id = @src;
+  UPDATE dbo.[introductions] SET introducer_id = @dst, updated_at = SYSDATETIMEOFFSET() WHERE introducer_id = @src;
+  UPDATE dbo.[introductions] SET introduced_id = @dst, updated_at = SYSDATETIMEOFFSET() WHERE introduced_id = @src;
+  DELETE FROM dbo.[people] WHERE id = @src;
+END
+GO
+
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Isabelle Tanchou%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN CAST(m.planned_at AS date) = '2026-11-12' THEN 0 ELSE 1 END, CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'Dominique Pfeiffer (X95, Google) ; JC Asvergas (président du groupe X IT Digital, orthographe à vérifier). Groupes : OSE78, AVARAP, ACT, X IT Digital.', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Grégoire de Belnay%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'Albert Meige (Arthur D. Little, Blue Shift) en priorité ; Christophe Salomon (X94, COMEX Thales) ; Florent Maillarbeau (Comand AI) ; plus tard Antoine de Braquilanges (Helsing Paris).', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Sylvain Chambon%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'Guillaume Coffin (X95, Agvise) en premier, de sa part ; Jean-David Niclet (X97, VC) ; Antoine Collin (PM, Accenture) ; Sophie Monnier et Karim Méguin (X97) du groupe XIA ; David Cortés (AI Evidence) ; François Sterrin (X97, Datacat).', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Hugo Venturini%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN CAST(m.planned_at AS date) = '2026-10-01' THEN 0 ELSE 1 END, CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'Florian Fournier (Orazio) ; Alexandre Gerlic (Alan) ; Eleonore Crespeau (Pigment) ; Daphné Popin (Dust) ; Thomas Vuillemin (PM, Nabla) ; Emeric Planet (Senior Eng Mgr, Datadog) ; Thibault Roucou (Deezer).', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Philippe Magnat%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'Vincent Bottichio (ChapsVision) : oui, envoyer CV et lettre à Philippe ; Rachel Peylet ; Amélie Gavat et François Peylet (Danone) ; Michel Morel (moins sûr). Chez SAP : canal de recommandation interne.', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Rémi Chimot%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN CAST(m.planned_at AS date) = '2026-11-12' THEN 0 ELSE 1 END, CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'Screening rapide par le TAM Pennylane ; il me recommande dans le process et propose le poste Senior PM AI Studio Builder.', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Samuel Savin%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'Emeric Planet (Datadog) ; referral Datadog possible (CV, LinkedIn, e-mail).', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Quentin Sele%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'Talal (talent acquisition, Mistral).', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Alexandre Bilger%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN CAST(m.planned_at AS date) = '2026-07-01' THEN 0 ELSE 1 END, CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'L''équipe ChapsVision concernée, pour cadrer un des deux postes PM ; contacts alumni Télécom / X chez ChapsVision.', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Gregory Ponce%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'Gali Smith (sa manager chez Anaplan), pour le poste FCR qu''il quitte.', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Charles de Forge%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.suggested_contacts IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at <= SYSDATETIMEOFFSET() THEN 0 ELSE 1 END, m.planned_at DESC
+)
+UPDATE t SET suggested_contacts = N'Cités : Romain Chomet (fondateur d''allmates.ai) ; événement X-IA.', updated_at = SYSDATETIMEOFFSET();
+GO
+
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Guillaume Coffin%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Sylvain Chambon', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Jean-David Niclet%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Sylvain Chambon', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Antoine Collin%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Sylvain Chambon', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Sophie Monnier%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Sylvain Chambon', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Karim Méguin%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Sylvain Chambon', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%David Cortés%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Sylvain Chambon', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%François Sterrin%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Sylvain Chambon', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Dominique Pfeiffer%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Isabelle Tanchou', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Asvergas%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Isabelle Tanchou', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Albert Meige%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Grégoire de Belnay', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Christophe Salomon%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Grégoire de Belnay', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Florent Maillarbeau%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Grégoire de Belnay', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Antoine de Braquilanges%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Grégoire de Belnay', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Florian Fournier%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Hugo Venturini', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Alexandre Gerlic%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Hugo Venturini', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Eleonore Crespeau%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Hugo Venturini', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Daphné Popin%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Hugo Venturini', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Thomas Vuillemin%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Hugo Venturini', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Emeric Planet%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Hugo Venturini', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Thibault Roucou%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Hugo Venturini', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Vincent Bottichio%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Philippe Magnat', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Rachel Peylet%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Philippe Magnat', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Amélie Gavat%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Philippe Magnat', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%François Peylet%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Philippe Magnat', updated_at = SYSDATETIMEOFFSET();
+;WITH t AS (
+  SELECT TOP 1 m.* FROM dbo.[meetings] m JOIN dbo.[people] p ON p.id = m.person_id
+  WHERE p.name COLLATE Latin1_General_CI_AI LIKE N'%Michel Morel%' AND m.status <> N'cancelled'
+    AND NOT EXISTS (SELECT 1 FROM dbo.[meetings] x WHERE x.person_id = m.person_id AND x.source IS NOT NULL)
+  ORDER BY CASE WHEN m.planned_at IS NULL THEN 1 ELSE 0 END, m.planned_at, m.created_at
+)
+UPDATE t SET source = N'via Philippe Magnat', updated_at = SYSDATETIMEOFFSET();
 GO
 

@@ -1,3 +1,4 @@
+import { NETWORK_DATA_UPDATES } from "./network-data.js";
 import { TABLES, type Column } from "./schema.js";
 
 // Schéma Azure SQL dérivé de TABLES (source unique de vérité). Idempotent :
@@ -30,9 +31,11 @@ const INDEXES: Record<string, string[]> = {
 /**
  * Mises à jour de données, idempotentes, jouées après le schéma.
  * - L'étape « Intéressante » a été supprimée : ces offres passent « À postuler ».
+ * - Réseau : nettoyage, fusion de doublons, infos reprises de Notion (network-data.ts).
  */
 const DATA_UPDATES = [
   `UPDATE dbo.[offers] SET status = N'validated', updated_at = SYSDATETIMEOFFSET() WHERE status = N'interesting';\n`,
+  ...NETWORK_DATA_UPDATES,
 ];
 
 /** Un lot SQL par table (l'équivalent des blocs séparés par GO), puis les mises à jour de données. */

@@ -674,3 +674,103 @@ a.dup-f.match {
   color: var(--ok);
   margin-top: 4px;
 }
+
+/* --- Réseau : rencontres */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.filters input[type="search"] {
+  flex: 1 1 260px;
+}
+.filters label {
+  flex: 0 1 160px;
+}
+.card.clickable {
+  cursor: pointer;
+}
+.card.clickable:hover {
+  border-color: var(--link);
+}
+.card.past {
+  background: var(--surface-2);
+}
+.card.cancelled {
+  opacity: 0.6;
+}
+.warn-text {
+  color: var(--warn);
+}
+.today-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 22px 0 14px;
+  color: var(--danger);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.today-line::before,
+.today-line::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  background: var(--danger);
+}
+
+/* --- Fiche rencontre : rencontres qui en ont découlé */
+.followups {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.followups h4 {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+}
+.tree,
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tree ul {
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+}
+.tree li {
+  position: relative;
+  padding: 4px 0;
+}
+.tree ul > li::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 17px;
+  width: 12px;
+  height: 2px;
+  background: var(--border);
+}
+.tree-node {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.85rem;
+}
+.tree-node.root {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.tree-node.future {
+  border-style: dashed;
+}
