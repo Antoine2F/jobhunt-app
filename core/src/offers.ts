@@ -231,6 +231,7 @@ export async function listPipeline(store: Store) {
       title: o.title,
       company: companies.find((c) => c.id === o.company_id)?.name ?? null,
       url: o.url ?? null,
+      notion_url: o.notion_url ?? null,
       category,
       state,
       steps: process

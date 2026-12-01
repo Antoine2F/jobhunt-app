@@ -47,6 +47,7 @@ IF COL_LENGTH(N'dbo.[offers]', N'score_details') IS NULL ALTER TABLE dbo.[offers
 IF COL_LENGTH(N'dbo.[offers]', N'decision_note') IS NULL ALTER TABLE dbo.[offers] ADD [decision_note] NVARCHAR(MAX) NULL;
 IF COL_LENGTH(N'dbo.[offers]', N'received_at') IS NULL ALTER TABLE dbo.[offers] ADD [received_at] DATETIMEOFFSET NULL;
 IF COL_LENGTH(N'dbo.[offers]', N'cover_letter_url') IS NULL ALTER TABLE dbo.[offers] ADD [cover_letter_url] NVARCHAR(1000) NULL;
+IF COL_LENGTH(N'dbo.[offers]', N'notion_url') IS NULL ALTER TABLE dbo.[offers] ADD [notion_url] NVARCHAR(1000) NULL;
 IF COL_LENGTH(N'dbo.[offers]', N'cv_url') IS NULL ALTER TABLE dbo.[offers] ADD [cv_url] NVARCHAR(1000) NULL;
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_offers_status') CREATE INDEX ix_offers_status ON dbo.[offers] ([status]);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_offers_company_id') CREATE INDEX ix_offers_company_id ON dbo.[offers] ([company_id]);
@@ -124,6 +125,7 @@ IF COL_LENGTH(N'dbo.[meetings]', N'next_actions') IS NULL ALTER TABLE dbo.[meeti
 IF COL_LENGTH(N'dbo.[meetings]', N'source') IS NULL ALTER TABLE dbo.[meetings] ADD [source] NVARCHAR(300) NULL;
 IF COL_LENGTH(N'dbo.[meetings]', N'source_meeting_id') IS NULL ALTER TABLE dbo.[meetings] ADD [source_meeting_id] NVARCHAR(36) NULL;
 IF COL_LENGTH(N'dbo.[meetings]', N'suggested_contacts') IS NULL ALTER TABLE dbo.[meetings] ADD [suggested_contacts] NVARCHAR(MAX) NULL;
+IF COL_LENGTH(N'dbo.[meetings]', N'notion_url') IS NULL ALTER TABLE dbo.[meetings] ADD [notion_url] NVARCHAR(1000) NULL;
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_meetings_person_id') CREATE INDEX ix_meetings_person_id ON dbo.[meetings] ([person_id]);
 GO
 

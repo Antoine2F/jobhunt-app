@@ -774,3 +774,13 @@ a.dup-f.match {
 .tree-node.future {
   border-style: dashed;
 }
+.link-btn {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.85em;
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -169,6 +169,11 @@ function MeetingRow({ m, person, now, onSeen }: { m: Meeting; person?: Person; n
           <div className="small">{meetingTitle(m)}</div>
           {m.suggested_contacts && <div className="small muted">Propose : {m.suggested_contacts}</div>}
           {m.status === "seen" && m.outcome && <div className="small muted">{m.outcome}</div>}
+          {m.notion_url && (
+            <a href={m.notion_url} target="_blank" rel="noreferrer noopener" className="small" onClick={(e) => e.stopPropagation()}>
+              Débrief Notion ↗
+            </a>
+          )}
         </div>
         <div style={{ textAlign: "right", flexShrink: 0 }}>
           <span className={`chip${overdue ? " warn" : ""}`}>{MEETING_STATUS[m.status]}</span>
